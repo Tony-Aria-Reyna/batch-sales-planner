@@ -100,7 +100,7 @@ SCREENS.reports={
         <div><label class="note" for="rCh">Channel or place</label><select class="txt" id="rCh">${chOpts.map(([k,v])=>`<option value="${k}" ${repChan===k?'selected':''}>${esc(v)}</option>`).join('')}</select></div></div>
         ${repPeriod==='custom'?`<div class="formrow"><div><label class="note" for="rF">From</label><input class="txt" id="rF" type="date" value="${from}"></div><div><label class="note" for="rT">To</label><input class="txt" id="rT" type="date" value="${to}"></div></div>`:`<p class="note">${esc(nzDate(kd(from),{day:'numeric',month:'short',year:'numeric'}))} – ${esc(nzDate(kd(to),{day:'numeric',month:'short',year:'numeric'}))}</p>`}</div>
       <div class="ctabs">${tabs.map(([k,v])=>`<button class="chip big ${repTab===k?'on':''}" data-rtab="${k}">${v}</button>`).join('')}</div>`
-      +(repTab==='places'?placesRep(R):repTab==='products'?productsRep(R,from,to):repTab==='when'?whenRep(R):repTab==='costs'?costsRep(R):summaryRep(R,from,to)+gstCard(from,to,R));
+      +(repTab==='places'?placesRep(R):repTab==='products'?productsRep(R,from,to):repTab==='when'?whenRep(R):repTab==='costs'?costsRep(R):unitsCard(R,from,to)+summaryRep(R,from,to)+gstCard(from,to,R));
   },
   wire(){
     if(!$('#rP')) return;
@@ -193,7 +193,7 @@ function unitsCard(R,from,to){
 }
 function productsRep(R,from,to){
   const l=Object.entries(R.byProduct).map(([pid,v])=>({p:S.products.find(x=>x.id===pid),...v})).filter(x=>x.p).sort((a,b)=>b.qty-a.qty);
-  return unitsCard(R,from,to)+`<div class="card"><h3>Best sellers</h3>${l.length?bars(l.slice(0,15).map(x=>[prodName(x.p),x.qty]),v=>v+' sold'):'<p class="note">Nothing sold in this period.</p>'}</div>
+  return `<div class="card"><h3>Best sellers</h3>${l.length?bars(l.slice(0,15).map(x=>[prodName(x.p),x.qty]),v=>v+' sold'):'<p class="note">Nothing sold in this period.</p>'}</div>
     ${l.length>5?`<div class="card"><h3>Slowest</h3>${bars(l.slice(-5).reverse().map(x=>[prodName(x.p),x.qty]),v=>v+' sold')}</div>`:''}
     <div class="card"><h3>Margins now</h3>${S.products.filter(p=>p.active!==false&&unitCost(p)!=null).map(p=>{ const c=unitCost(p), ex=p.price/1.15, m=Math.round((1-c/ex)*100); return `<div class="lrow"><div class="grow ltxt"><b>${esc(prodName(p))}</b><small>Costs ${c2(Math.round(c))} · sells ${c2(Math.round(ex))} ex GST${p.wholesale?' · wholesale '+c2(Math.round(p.wholesale/1.15))+' ex GST':''}</small></div><span class="pill ${m<40?'bad':'ok'}">${m}%</span></div>`; }).join('')||'<p class="note">Link recipes to products to see margins.</p>'}</div>`;
 }
