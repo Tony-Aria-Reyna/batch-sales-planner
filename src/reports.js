@@ -63,15 +63,17 @@ function crunch(from,to,chan){
   const add=(w,total,gst,date)=>{ const ex=total-gst; R.revenue+=total; R.gst+=gst; R.byDay[date]=(R.byDay[date]||0)+total;
     const g=R.byGroup[w.group]||(R.byGroup[w.group]={total:0,ex:0}); g.total+=total; g.ex+=ex;
     if(w.placeName){ const k=w.place||w.placeName, p=R.byPlace[k]||(R.byPlace[k]={name:w.placeName,group:w.group,total:0,ex:0,cogs:0,fees:0,mileage:0,staff:0,days:0}); p.total+=total; p.ex+=ex; } };
-  const lineCost=(w,l,at)=>{ if(!l.pid) return; const c=costAt(l.pid,at); const pr=R.byProduct[l.pid]||(R.byProduct[l.pid]={qty:0,total:0}); pr.qty+=l.qty; pr.total+=l.amount!=null?l.amount:l.qty*l.unit;
+  const lineCost=(w,l,at)=>{ if(!l.pid) return; const c=costAt(l.pid,at); const pr=R.byProduct[l.pid]||(R.byProduct[l.pid]={qty:0,total:0}); pr.qty+=l.qty; pr.total+=Math.round((l.amount!=null?l.amount:l.qty*l.unit)*(l.share==null?1:l.share));
     if(c==null){ R.unknownCost+=l.qty; return; } R.cogs+=c*l.qty; if(w.placeName){ const p=R.byPlace[w.place||w.placeName]; if(p) p.cogs+=c*l.qty; } };
   for(const s of S.sales){ if(s.voided||!inRange(s.date)) continue; const w=saleWhere(s); if(!keep(w)) continue;
     R.count++; add(w,s.total,s.gst!=null?s.gst:Math.round(s.total*3/23),s.date); R.sales.push(s);
     if(s.method==='cash') R.cash+=s.total; else if(s.method==='eftpos') R.eftpos+=s.total; else if(s.method==='afterpay') R.afterpay+=s.total; else R.other+=s.total;
     const st=s.when||{}; if(st.hour!=null) R.byHour[st.hour]+=s.total; const wd=kd(s.date).getDay(); R.byWeekday[(wd+6)%7]+=s.total;
-    (s.lines||[]).forEach(l=>lineCost(w,l,s.at)); }
+    // deals and discounts come off each product in proportion, so a product's takings are what was really paid
+    const ls=s.lines||[], gross=ls.reduce((n,l)=>n+(l.amount!=null?l.amount:l.qty*l.unit),0), share=gross>0?Math.min(1,s.total/gross):1;
+    ls.forEach(l=>lineCost(w,share===1?l:Object.assign({},l,{share}),s.at)); }
   for(const o of S.orders){ if(o.status==='cancelled'||!inRange(o.date||'')) continue; const w=orderWhere(o); if(!keep(w)) continue;
-    const total=o.total!=null?o.total:orderTotal(o); R.count++; add(w,total,o.gst!=null?o.gst:Math.round(total*3/23),o.date); (o.lines||[]).forEach(l=>lineCost(w,Object.assign({amount:l.qty*l.unit},l),o.at)); }
+    const total=o.total!=null?o.total:orderTotal(o); R.count++; add(w,total,o.gst!=null?o.gst:Math.round(total*3/23),o.date); { const og=(o.lines||[]).reduce((n,l)=>n+l.qty*l.unit,0), os=og>0&&total<og?total/og:1; (o.lines||[]).forEach(l=>lineCost(w,Object.assign({amount:l.qty*l.unit,share:os},l),o.at)); } }
   // costs of each selling day: stall fee share, mileage, staff
   const vc=vehicleCost(), pay=S.pay||[];
   for(const ses of S.sessions){ if(!inRange(ses.date)) continue; const w=saleWhere({sessionId:ses.id,channel:ses.type,where:ses.name}); if(!keep(w)) continue;
@@ -109,6 +111,7 @@ SCREENS.reports={
     const f=$('#rF'); if(f){ f.onchange=()=>{ repFrom=f.value; render(); }; $('#rT').onchange=e=>{ repTo=e.target.value; render(); }; }
     document.querySelectorAll('[data-rtab]').forEach(b=>b.onclick=()=>{ repTab=b.dataset.rtab; lsSet('rs.reptab',repTab); render(); });
     document.querySelectorAll('[data-rper]').forEach(b=>b.onclick=()=>{ repPeriod=b.dataset.rper; lsSet('rs.repperiod',repPeriod); render(); });
+    document.querySelectorAll('[data-uprod]').forEach(b=>b.onclick=()=>{ const p=S.products.find(x=>x.id===b.dataset.uprod); if(p) requirePin(()=>editProduct(p,()=>render())); });
     const rd=$('#rDay'); if(rd) rd.onchange=()=>{ const x=S.sessions.find(y=>y.id===rd.value); if(!x) return; repPeriod='custom'; repFrom=repTo=x.date; repChan=x.placeId&&S.places.some(p=>p.id===x.placeId&&!p.gone)?'p:'+x.placeId:'all'; render(); };
     const x=$('#rCsv'); if(x) x.onclick=exportSales;
     const ac=$('#rAddCost'); if(ac) ac.onclick=addCost;
@@ -180,16 +183,16 @@ function placesRep(R){
 function unitsCard(R,from,to){
   const l=Object.entries(R.byProduct).map(([pid,v])=>({p:S.products.find(x=>x.id===pid),...v})).filter(x=>x.p).sort((a,b)=>b.qty-a.qty||prodName(a.p).localeCompare(prodName(b.p)));
   const units=l.reduce((n,x)=>n+x.qty,0), total=l.reduce((n,x)=>n+x.total,0), sold=new Set(l.map(x=>x.p.id));
-  const none=S.products.filter(p=>p.active!==false&&!sold.has(p.id)).map(prodName);
+  const none=S.products.filter(p=>p.active!==false&&!sold.has(p.id));
   const days=S.sessions.filter(x=>x.date).sort((a,b)=>b.date.localeCompare(a.date)||(b.openedAt||0)-(a.openedAt||0)).slice(0,40);
   const pl=x=>{ const q=S.places.find(y=>y.id===x.placeId); return q?q.name:(x.name||'Selling day'); };
   const oneDay=repPeriod==='custom'&&from===to;
   return `<div class="card"><h3>Units sold</h3>
     <div class="ctabs">${[['today','Today'],['week','This week'],['month','This month'],['year','This year']].map(([k,v])=>`<button class="chip big ${repPeriod===k?'on':''}" data-rper="${k}">${v}</button>`).join('')}</div>
     ${days.length?`<label class="note" for="rDay">Or one selling day or market</label><select class="txt" id="rDay"><option value="">Choose a day…</option>${days.map(x=>`<option value="${x.id}" ${oneDay&&from===x.date&&(repChan==='p:'+x.placeId||!x.placeId)?'selected':''}>${esc(nzDate(kd(x.date),{weekday:'short',day:'numeric',month:'short',year:'numeric'}))} · ${esc(pl(x))}</option>`).join('')}</select>`:''}
-    ${l.length?`<table class="utab"><thead><tr><th>Product</th><th>Units</th><th>Takings</th></tr></thead><tbody>${l.map(x=>`<tr><td>${esc(prodName(x.p))}</td><td><b>${x.qty}</b></td><td>${c2(x.total)}</td></tr>`).join('')}</tbody><tfoot><tr><td>Total</td><td><b>${units}</b></td><td>${c2(total)}</td></tr></tfoot></table>`:'<p class="note">Nothing sold in this period.</p>'}
-    ${none.length&&l.length?`<p class="note"><b>Not sold in this period:</b> ${esc(none.join(', '))}</p>`:''}
-    <p class="note">Counts till sales and orders. Use Period and Channel or place above for any other dates or one market across many days.</p></div>`;
+    ${l.length?`<table class="utab"><thead><tr><th>Product</th><th>Units</th><th>Takings</th></tr></thead><tbody>${l.map(x=>`<tr class="utap" data-uprod="${x.p.id}"><td>${esc(prodName(x.p))} <span class="uchev">›</span></td><td><b>${x.qty}</b></td><td>${c2(x.total)}</td></tr>`).join('')}</tbody><tfoot><tr><td>Total</td><td><b>${units}</b></td><td>${c2(total)}</td></tr></tfoot></table>`:'<p class="note">Nothing sold in this period.</p>'}
+    ${none.length&&l.length?`<p class="note"><b>Not sold in this period</b> (tap one to change it):</p><div class="ctabs">${none.map(p=>`<button class="chip" data-uprod="${p.id}">${esc(prodName(p))}</button>`).join('')}</div>`:''}
+    <p class="note">Takings are what was really paid, after deals and discounts. Tap a product to change its price, take it off the till or edit it. Counts till sales and orders. Use Period and Channel or place above for any other dates or one market across many days.</p></div>`;
 }
 function productsRep(R,from,to){
   const l=Object.entries(R.byProduct).map(([pid,v])=>({p:S.products.find(x=>x.id===pid),...v})).filter(x=>x.p).sort((a,b)=>b.qty-a.qty);

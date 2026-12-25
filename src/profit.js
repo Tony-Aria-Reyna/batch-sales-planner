@@ -56,7 +56,8 @@ function profitIdeas(from,to,R,H){
   Object.entries(so).filter(([,n])=>n>=2).forEach(([id,n])=>{ const p=S.products.find(x=>x.id===id); if(p) ideas.push({score:75,t:'Take more '+prodName(p)+' to markets',d:'It sold out '+n+' times: those were lost sales.',lbl:'Plan a brew',go:'brew:next',act:()=>go('brew')}); });
   const since=dk(addDays(kd(nzDay()),-60)), sold60=new Set(S.sales.filter(s=>!s.voided&&s.date>=since).flatMap(s=>(s.lines||[]).map(l=>l.pid)));
   const idle=S.products.filter(p=>p.active!==false&&p.price>0&&!sold60.has(p.id)&&(p.created||0)<Date.now()-60*864e5);
-  if(idle.length&&S.sales.length>20) ideas.push({score:35,t:idle.length+' product'+(idle.length===1?' hasn\'t':'s haven\'t')+' sold in 2 months',d:idle.slice(0,4).map(prodName).join(', ')+(idle.length>4?'…':'')+'. Put them on special or stop making them.',lbl:'See the products',go:'setup:products',act:()=>requirePin(()=>{ go('setup'); setTimeout(()=>go('products'),30); })});
+  if(idle.length&&S.sales.length>20) ideas.push({score:35,t:idle.length+' product'+(idle.length===1?' hasn\'t':'s haven\'t')+' sold in 2 months',d:idle.slice(0,4).map(prodName).join(', ')+(idle.length>4?'…':'')+'. Put them on special or stop making them.',lbl:'See the products',go:'setup:products',act:()=>idlePicker(idle)});
+  
   if(H.total>0&&R.net>0&&perHour(R.net,H.total)<tgt) ideas.push({score:50,t:'Your time is worth more than '+c2(perHour(R.net,H.total))+' an hour',d:'Look at which markets and products earn the least for the time they take (below).',lbl:'See the markets',go:'profit',act:()=>{ const el=$('#pfMk'); if(el) el.scrollIntoView({behavior:'smooth'}); }});
   if(typeof stockIdeas==='function') stockIdeas().forEach(x=>ideas.push(x));
   return dedupeIdeas(ideas);
@@ -152,3 +153,11 @@ function runGo(g){
 }
 function deepLink(){ const m=location.hash.match(/^#go=([\w:-]+)/); if(!m) return; history.replaceState(null,'',location.pathname+location.search); setTimeout(()=>runGo(m[1]),600); }
 addEventListener('hashchange',()=>{ if(SYNC.businessId&&SYNC.businessId()) deepLink(); });
+
+// the products that haven't sold: tap one to change its price, put it on special, or take it off the till
+function idlePicker(list){
+  modal((m,close)=>{ const last=p=>{ let d=''; S.sales.forEach(s=>{ if(!s.voided&&(s.lines||[]).some(l=>l.pid===p.id)&&s.date>d) d=s.date; }); return d; };
+    m.innerHTML=`<h2>Not selling</h2><p class="note">No sales in 2 months. Tap one to change its price, edit it, or take it off the till.</p>${list.map(p=>{ const d=last(p); return `<button class="toolrow" data-idle="${p.id}"><span class="grow"><b>${esc(prodName(p))}</b><small>${c2(p.price)} · ${d?'last sold '+esc(nzDate(kd(d),{day:'numeric',month:'short',year:'numeric'})):'never sold'}</small></span><span class="chev">›</span></button>`; }).join('')}<div class="mact"><button class="btn alt" id="idX">Close</button></div>`;
+    m.querySelector('#idX').onclick=close;
+    m.querySelectorAll('[data-idle]').forEach(b=>b.onclick=()=>{ const p=S.products.find(x=>x.id===b.dataset.idle); close(); if(p) requirePin(()=>editProduct(p,()=>render())); }); });
+}

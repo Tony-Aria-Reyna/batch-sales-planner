@@ -743,6 +743,10 @@ const IPAD_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605
   await bk(page); await page.click('[data-rtab="summary"]'); await page.waitForSelector('.utab, [data-rper]');
   await page.click('[data-rper="year"]'); await page.waitForTimeout(60);
   ok(await page.evaluate(() => { const t = document.querySelector('.utab'); if (!t) return false; const rows = [...t.querySelectorAll('tbody tr')], sum = rows.reduce((n, r) => n + (+r.children[1].innerText), 0); return rows.length > 0 && sum === +t.querySelector('tfoot td:nth-child(2)').innerText && repPeriod === 'year'; }), 'Reports, Summary: units sold of every product for the year, with a total');
+  ok(await page.evaluate(() => { const R = crunch('2000-01-01', nzDay(), 'all'), sum = Object.values(R.byProduct).reduce((n, x) => n + x.total, 0); const one = S.sales.find(x => !x.voided && x.manualDiscount && (x.lines || []).length === 1 && x.lines[0].pid); return sum <= R.revenue + 5 && (!one || crunch(one.date, one.date, 'all').byProduct[one.lines[0].pid].total < S.sales.filter(x => !x.voided && x.date === one.date).reduce((n, x) => n + (x.lines || []).filter(l => l.pid === one.lines[0].pid).reduce((m, l) => m + (l.amount != null ? l.amount : l.qty * l.unit), 0), 0)); }), 'Units sold: takings by product are after deals and discounts');
+  await page.click('.utab tbody tr'); await page.waitForTimeout(150);
+  ok(await page.evaluate(() => !!document.querySelector('.modal, .sheet, dialog, #eName, #eN')), 'Units sold: tapping a product opens it to change');
+  await page.evaluate(() => { history.back(); }); await page.waitForTimeout(150);
   if (await page.$('#rDay')) { await page.selectOption('#rDay', { index: 1 }); await page.waitForTimeout(60); ok(await page.evaluate(() => repPeriod === 'custom' && repFrom === repTo && !!document.querySelector('[data-rper]')), 'Units sold: one selling day can be picked'); }
   await page.screenshot({ path: path.join(shots, '40-units-sold.png'), fullPage: true });
   await page.selectOption('#rP', 'month'); await page.selectOption('#rCh', 'all'); await page.waitForTimeout(60);
