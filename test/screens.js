@@ -968,7 +968,7 @@ const IPAD_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605
   await page.click('#practiceBar'); await page.click('#cY'); await page.waitForSelector('.tiles'); await page.waitForTimeout(500);
   ok(await page.evaluate(() => role() === 'owner' && !S.todos.some(t => t.id === 'practicetodo') && S.recipes.length > 0 && !document.querySelector('#practiceBar')), 'going back reloads as the owner, with the practice thrown away');
   await page.evaluate(() => { stack = ['home', 'setup']; setupOpen = true; SETUP_TOOL = 'people'; render(); }); await page.waitForSelector('#viewAs');
-  await page.click('#viewAs'); await page.click('#vaMe'); await page.waitForSelector('#practiceBar');
+  await page.click('#allTools'); await tool(page, 'testmode'); await page.click('#tmStart'); await page.waitForSelector('#practiceBar');
   ok(await page.evaluate(() => role() === 'owner' && SYNC.me() === 'admin@example.com' && S.recipes.length > 0 && document.querySelectorAll('.tile').length === 8 && /Owner test mode/.test(document.querySelector('.practicenote').textContent) && !!document.querySelector('#practiceBar')), 'Owner test mode: everything as normal (all tiles, recipes), with the test-mode bar');
   const salesBefore = await page.evaluate(() => Object.keys(JSON.parse(localStorage.mockdb)).filter(k => /\/products\//.test(k)).length);
   await page.evaluate(() => { const p = S.products.find(x => x.name === 'Test Oil'); p.price = 1; S.products.push({ id: 'testmodeprod', name: 'Test mode only', price: 500, colour: 'other', active: true }); save(); render(); });

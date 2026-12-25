@@ -745,6 +745,7 @@ const SETUP_TOOLS=[
       <div class="formrow"><div><label class="note" for="sumT">Time</label><input class="txt" id="sumT" type="time" value="${esc(sm.time||'07:00')}"></div>
         <div><label class="note" for="sumW">Weekly summary on</label><select class="txt" id="sumW">${['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'].map((d,i)=>`<option value="${i}" ${+(sm.weekday??1)===i?'selected':''}>${d}</option>`).join('')}</select></div></div></div>`; })()}`; }},
   {id:'notify',group:'Help from the app',icon:'🔔',title:'Notifications',go:'notify',sub:()=>S.settings.vapidKey?'Choose what you get on this device':'Needs the web push key from Firebase'},
+  {id:'testmode',group:'This iPad and your data',icon:'🧪',title:'Test mode',show:()=>role()==='owner'&&!practice,sub:()=>'Try anything safely · nothing is saved',html(){ return `<div class="card"><p>Test mode lets you try anything: ring up sales, change prices, pack orders, close a day. The app looks and works as normal, with a purple bar at the top.</p><p class="note"><b>Nothing is saved.</b> No receipts or emails go out, stock and takings don't change, and it's all thrown away when you tap ✕ Exit. The voice assistant is off while testing.</p><div class="mact" style="justify-content:flex-start"><button class="btn bigyes" id="tmStart">🧪 Start test mode</button><button class="btn alt" id="tmViewAs">👁 See it as a helper or manager</button></div></div>`; }},
   {id:'device',group:'This iPad and your data',icon:'📲',title:'This device',sub:()=>(isStandalone()?'Installed on the home screen':'Not on the home screen yet')+' · version '+APP_VERSION,html(){ return `<div class="card">
       <div class="row"><div class="grow">${isStandalone()?'✓ Installed on the home screen':'Not on the home screen yet'}<small>${isIOS()?'iPad or iPhone':(/Android/.test(navigator.userAgent)?'Android':'Computer')}</small></div><button class="btn alt small" id="howInst">How to install</button></div>
       <div class="row"><div class="grow">Signed in as <b>${esc(SYNC.me())}</b><small>App version ${esc(APP_VERSION)}</small></div><button class="btn alt small" id="signOut">Sign out</button></div></div>`; }},
@@ -808,6 +809,8 @@ SCREENS.setup={
     const re=$('#rcEmail'); if(re) re.onchange=()=>{ const v=re.value.trim().toLowerCase(); if(v&&!isEmail(v)){ toast('Type the full Gmail address'); re.value=S.settings.receiptEmail||''; return; } S.settings.receiptEmail=v; save(); render(); toast('Saved'); };
     const rn=$('#rcNote'); if(rn) rn.onchange=()=>{ S.settings.receiptNote=rn.value.trim().slice(0,200); save(); toast('Saved'); };
     document.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>{ if(b.dataset.goScreen) go(b.dataset.goScreen); else openSetupTool(b.dataset.tool); });
+    const tms=$('#tmStart'); if(tms) tms.onclick=()=>{ SETUP_TOOL=null; startPractice(SYNC.me(),'owner','yourself (owner test mode)'); };
+    const tmv=$('#tmViewAs'); if(tmv) tmv.onclick=viewAsPicker;
     const at=$('#allTools'); if(at) at.onclick=()=>{ SETUP_TOOL=null; render(); window.scrollTo(0,0); };
     [['#goProd','products'],['#goPlaces','places'],['#goNotify','notify'],['#goRecipes','recipes'],['#goContacts','contacts'],['#goDeals','deals'],['#goAudit','audit']].forEach(([id,sc])=>{ const b=$(id); if(b) b.onclick=()=>go(sc); });
     const gs=$('#goStaff'); if(gs) gs.onclick=editStaff;

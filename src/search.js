@@ -30,6 +30,7 @@ const HELP=[
   {t:'People: add a helper or manager',w:'people person add helper manager owner staff account invite role',who:'manage',go:()=>openSetupArea('setup:people')},
   {t:'My PIN',w:'pin code password approve change my pin forgot',who:'manage',go:()=>openSetupArea('setup:pins')},
   {t:'Approvals log',w:'approvals log audit who approved discount void',who:'manage',go:()=>openSetupArea('audit')},
+  {t:'Test mode: try things without saving',w:'test mode practice try safe pretend demo training',who:'owner',go:()=>openSetupArea('setup:testmode')},
   {t:'View as a helper or manager (practice mode)',w:'view as practice test pretend helper see what',who:'owner',go:()=>openSetupArea('setup:people',()=>viewAsPicker())},
   {t:'Notifications on this device',w:'notification notifications alerts reminders push',who:'all',go:()=>go('notify')},
   {t:'GST receipts and GST number',w:'gst receipt receipts number email ird',who:'manage',go:()=>openSetupArea('setup:business')},
