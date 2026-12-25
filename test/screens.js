@@ -740,7 +740,13 @@ const IPAD_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605
     const R = crunch(nzDay(), nzDay(), 'p:' + pl.id), v = vehicleCost(), p = Object.values(R.byPlace)[0];
     const okk = R.revenue === 5000 && p.fees === Math.round(2250 / 1.15) && p.mileage === Math.round(64 * v.perKm) && p.staff === 12000 && R.net === R.gross - p.fees - p.mileage - 12000;
     S.sessions.splice(S.sessions.findIndex(x => x.id === 'sesvm'), 1); S.sales.splice(S.sales.findIndex(x => x.id === 'salevm'), 1); return okk; }), 'a market day\'s net profit takes off half the 2-day stall fee, the mileage and the helper\'s day rate');
-  await bk(page); await page.click('[data-rtab="summary"]'); await page.waitForTimeout(50);
+  await bk(page); await page.click('[data-rtab="products"]'); await page.waitForSelector('.utab, [data-rper]');
+  await page.click('[data-rper="year"]'); await page.waitForTimeout(60);
+  ok(await page.evaluate(() => { const t = document.querySelector('.utab'); if (!t) return false; const rows = [...t.querySelectorAll('tbody tr')], sum = rows.reduce((n, r) => n + (+r.children[1].innerText), 0); return rows.length > 0 && sum === +t.querySelector('tfoot td:nth-child(2)').innerText && repPeriod === 'year'; }), 'Reports, Products: units sold of every product for the year, with a total');
+  if (await page.$('#rDay')) { await page.selectOption('#rDay', { index: 1 }); await page.waitForTimeout(60); ok(await page.evaluate(() => repPeriod === 'custom' && repFrom === repTo && !!document.querySelector('[data-rper]')), 'Units sold: one selling day can be picked'); }
+  await page.screenshot({ path: path.join(shots, '40-units-sold.png'), fullPage: true });
+  await page.selectOption('#rP', 'month'); await page.selectOption('#rCh', 'all'); await page.waitForTimeout(60);
+  await page.click('[data-rtab="summary"]'); await page.waitForTimeout(50);
   const dl2 = page.waitForEvent('download'); await page.click('#rCsv'); const csv2 = fs.readFileSync(await (await dl2).path(), 'utf8');
   ok(/"Date","Time","Receipt","Where"/.test(csv2) && /Test Market/.test(csv2), 'sales download as a CSV for the accountant');
   await page.screenshot({ path: path.join(shots, '34-reports.png') });

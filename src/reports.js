@@ -17,12 +17,14 @@ function periodRange(p){
   if(p==='week') return [k(monday(t)),nzDay()];
   if(p==='month') return [k(new Date(y,mo,1)),nzDay()];
   if(p==='lastmonth') return [k(new Date(y,mo-1,1)),k(new Date(y,mo,0))];
+  if(p==='year') return [k(new Date(y,0,1)),nzDay()];
+  if(p==='lastyear') return [k(new Date(y-1,0,1)),k(new Date(y-1,11,31))];
   if(p==='fy'){ const sm=fyStartMonth()-1, fy=mo>=sm?y:y-1; return [k(new Date(fy,sm,1)),nzDay()]; }
   if(p==='lastfy'){ const sm=fyStartMonth()-1, fy=(mo>=sm?y:y-1)-1; return [k(new Date(fy,sm,1)),k(new Date(fy+1,sm,0))]; }
   if(p==='gst'){ const n=+(S.settings.gstMonths||2), sm=(fyStartMonth()-1)%n, start=mo-((mo-sm+12)%n); return [k(new Date(y,start,1)),k(new Date(y,start+n,0))]; }
   return [repFrom||nzDay(),repTo||nzDay()];
 }
-const PERIODS={today:'Today',week:'This week',month:'This month',lastmonth:'Last month',gst:'This GST period',fy:'Financial year to date',lastfy:'Last financial year',custom:'Choose dates'};
+const PERIODS={today:'Today',week:'This week',month:'This month',lastmonth:'Last month',year:'This year',lastyear:'Last year',gst:'This GST period',fy:'Financial year to date',lastfy:'Last financial year',custom:'Choose dates'};
 const TYPE_GROUP={market:'markets',farmgate:'farmshop',tour:'tours',shop:'farmshop'};
 // which channel group and place a sale or order belongs to
 function saleWhere(s){
@@ -98,7 +100,7 @@ SCREENS.reports={
         <div><label class="note" for="rCh">Channel or place</label><select class="txt" id="rCh">${chOpts.map(([k,v])=>`<option value="${k}" ${repChan===k?'selected':''}>${esc(v)}</option>`).join('')}</select></div></div>
         ${repPeriod==='custom'?`<div class="formrow"><div><label class="note" for="rF">From</label><input class="txt" id="rF" type="date" value="${from}"></div><div><label class="note" for="rT">To</label><input class="txt" id="rT" type="date" value="${to}"></div></div>`:`<p class="note">${esc(nzDate(kd(from),{day:'numeric',month:'short',year:'numeric'}))} – ${esc(nzDate(kd(to),{day:'numeric',month:'short',year:'numeric'}))}</p>`}</div>
       <div class="ctabs">${tabs.map(([k,v])=>`<button class="chip big ${repTab===k?'on':''}" data-rtab="${k}">${v}</button>`).join('')}</div>`
-      +(repTab==='places'?placesRep(R):repTab==='products'?productsRep(R):repTab==='when'?whenRep(R):repTab==='costs'?costsRep(R):summaryRep(R,from,to)+gstCard(from,to,R));
+      +(repTab==='places'?placesRep(R):repTab==='products'?productsRep(R,from,to):repTab==='when'?whenRep(R):repTab==='costs'?costsRep(R):summaryRep(R,from,to)+gstCard(from,to,R));
   },
   wire(){
     if(!$('#rP')) return;
@@ -106,6 +108,8 @@ SCREENS.reports={
     $('#rCh').onchange=e=>{ repChan=e.target.value; render(); };
     const f=$('#rF'); if(f){ f.onchange=()=>{ repFrom=f.value; render(); }; $('#rT').onchange=e=>{ repTo=e.target.value; render(); }; }
     document.querySelectorAll('[data-rtab]').forEach(b=>b.onclick=()=>{ repTab=b.dataset.rtab; lsSet('rs.reptab',repTab); render(); });
+    document.querySelectorAll('[data-rper]').forEach(b=>b.onclick=()=>{ repPeriod=b.dataset.rper; lsSet('rs.repperiod',repPeriod); render(); });
+    const rd=$('#rDay'); if(rd) rd.onchange=()=>{ const x=S.sessions.find(y=>y.id===rd.value); if(!x) return; repPeriod='custom'; repFrom=repTo=x.date; repChan=x.placeId&&S.places.some(p=>p.id===x.placeId&&!p.gone)?'p:'+x.placeId:'all'; render(); };
     const x=$('#rCsv'); if(x) x.onclick=exportSales;
     const ac=$('#rAddCost'); if(ac) ac.onclick=addCost;
     document.querySelectorAll('[data-delcost]').forEach(b=>b.onclick=()=>{ const i=S.costs.findIndex(c=>c.id===b.dataset.delcost); if(i>=0){ S.costs.splice(i,1); save(); render(); } });
@@ -172,9 +176,24 @@ function placesRep(R){
   return `<div class="card"><h3>Is each place worth it?</h3><p class="note">Sales ex GST, less product cost, stall fees, mileage and staff for the days you sold there.</p>
     ${l.length?l.map(p=>{ const net=p.ex-p.cogs-p.fees-p.mileage-p.staff; return `<div class="lrow"><div class="grow ltxt"><b>${esc(p.name)}</b><small>${esc(groupName(p.group))} · ${p.days} day${p.days===1?'':'s'} · takings ${c2(p.total)} · fees ${c2(p.fees)} · mileage ${c2(p.mileage)} · staff ${c2(p.staff)}</small></div><span class="pill ${net<0?'bad':'ok'}">${c2(net)}${p.days?' · '+c2(Math.round(net/p.days))+'/day':''}</span></div>`; }).join(''):'<p class="note">No sales at named places in this period.</p>'}</div>`;
 }
-function productsRep(R){
+// every product's units for the period, with one-tap periods and a picker for one selling day
+function unitsCard(R,from,to){
+  const l=Object.entries(R.byProduct).map(([pid,v])=>({p:S.products.find(x=>x.id===pid),...v})).filter(x=>x.p).sort((a,b)=>b.qty-a.qty||prodName(a.p).localeCompare(prodName(b.p)));
+  const units=l.reduce((n,x)=>n+x.qty,0), total=l.reduce((n,x)=>n+x.total,0), sold=new Set(l.map(x=>x.p.id));
+  const none=S.products.filter(p=>p.active!==false&&!sold.has(p.id)).map(prodName);
+  const days=S.sessions.filter(x=>x.date).sort((a,b)=>b.date.localeCompare(a.date)||(b.openedAt||0)-(a.openedAt||0)).slice(0,40);
+  const pl=x=>{ const q=S.places.find(y=>y.id===x.placeId); return q?q.name:(x.name||'Selling day'); };
+  const oneDay=repPeriod==='custom'&&from===to;
+  return `<div class="card"><h3>Units sold</h3>
+    <div class="ctabs">${[['today','Today'],['week','This week'],['month','This month'],['year','This year']].map(([k,v])=>`<button class="chip big ${repPeriod===k?'on':''}" data-rper="${k}">${v}</button>`).join('')}</div>
+    ${days.length?`<label class="note" for="rDay">Or one selling day or market</label><select class="txt" id="rDay"><option value="">Choose a day…</option>${days.map(x=>`<option value="${x.id}" ${oneDay&&from===x.date&&(repChan==='p:'+x.placeId||!x.placeId)?'selected':''}>${esc(nzDate(kd(x.date),{weekday:'short',day:'numeric',month:'short',year:'numeric'}))} · ${esc(pl(x))}</option>`).join('')}</select>`:''}
+    ${l.length?`<table class="utab"><thead><tr><th>Product</th><th>Units</th><th>Takings</th></tr></thead><tbody>${l.map(x=>`<tr><td>${esc(prodName(x.p))}</td><td><b>${x.qty}</b></td><td>${c2(x.total)}</td></tr>`).join('')}</tbody><tfoot><tr><td>Total</td><td><b>${units}</b></td><td>${c2(total)}</td></tr></tfoot></table>`:'<p class="note">Nothing sold in this period.</p>'}
+    ${none.length&&l.length?`<p class="note"><b>Not sold in this period:</b> ${esc(none.join(', '))}</p>`:''}
+    <p class="note">Counts till sales and orders. Use Period and Channel or place above for any other dates or one market across many days.</p></div>`;
+}
+function productsRep(R,from,to){
   const l=Object.entries(R.byProduct).map(([pid,v])=>({p:S.products.find(x=>x.id===pid),...v})).filter(x=>x.p).sort((a,b)=>b.qty-a.qty);
-  return `<div class="card"><h3>Best sellers</h3>${l.length?bars(l.slice(0,15).map(x=>[prodName(x.p),x.qty]),v=>v+' sold'):'<p class="note">Nothing sold in this period.</p>'}</div>
+  return unitsCard(R,from,to)+`<div class="card"><h3>Best sellers</h3>${l.length?bars(l.slice(0,15).map(x=>[prodName(x.p),x.qty]),v=>v+' sold'):'<p class="note">Nothing sold in this period.</p>'}</div>
     ${l.length>5?`<div class="card"><h3>Slowest</h3>${bars(l.slice(-5).reverse().map(x=>[prodName(x.p),x.qty]),v=>v+' sold')}</div>`:''}
     <div class="card"><h3>Margins now</h3>${S.products.filter(p=>p.active!==false&&unitCost(p)!=null).map(p=>{ const c=unitCost(p), ex=p.price/1.15, m=Math.round((1-c/ex)*100); return `<div class="lrow"><div class="grow ltxt"><b>${esc(prodName(p))}</b><small>Costs ${c2(Math.round(c))} · sells ${c2(Math.round(ex))} ex GST${p.wholesale?' · wholesale '+c2(Math.round(p.wholesale/1.15))+' ex GST':''}</small></div><span class="pill ${m<40?'bad':'ok'}">${m}%</span></div>`; }).join('')||'<p class="note">Link recipes to products to see margins.</p>'}</div>`;
 }
