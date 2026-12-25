@@ -395,6 +395,8 @@ function pay(method){
         return;
       }
       if(step==='pay'){
+        // one tap finishes the sale: the pay screen is the only check
+        const finish=()=>{ const sale=recordSale(method,pc,method==='cash'?{tendered,change:tendered-pc.total}:method==='other'?{note}:{}); payRedraw=null; close(); setSheet(false); showApproved(sale); };
         if(method==='cash'){ const change=tendered-pc.total, enough=tendered>=pc.total;
           m.innerHTML=`${head}<div class="pbody">${corrNote}<p class="note">Tap the notes and coins you were handed.</p>
               <div class="notes">${[500,1000,2000,5000,10000].map(v=>`<button data-v="${v}">${c2(v).replace('.00','')}</button>`).join('')}<button data-v="exact" class="exact">Exact</button></div>
@@ -403,28 +405,20 @@ function pay(method){
             <div class="pfoot"><div class="paybig"><button class="btn danger" id="pCancel">Cancel sale</button><button class="btn" id="pOk" ${enough?'':'disabled'}>Cash received</button></div></div>`;
           m.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{ tendered=b.dataset.v==='exact'?pc.total:tendered+(+b.dataset.v); draw(); });
           const r=m.querySelector('#pR'); if(r) r.onclick=()=>{ tendered=0; draw(); };
-          m.querySelector('#pOk').onclick=()=>go('confirm');
+          m.querySelector('#pOk').onclick=finish;
         } else if(cardLike(method)){ const ap=method==='afterpay', q=method==='eftpos'&&S.settings.eftQueue&&!was;
           m.innerHTML=`${head}<div class="pbody">${corrNote}<p style="font-size:24px;text-align:center;margin:30px 0">${ap?`The customer pays <b>${c2(was?Math.max(0,diff):pc.total)}</b> with Afterpay`:`Put <b>${c2(was?Math.max(0,diff):pc.total)}</b> through the EFTPOS terminal`}${was&&diff<=0?' (nothing more to charge)':''}.</p>
               <p class="note" style="text-align:center">${ap?'They tap their Afterpay card (in their phone wallet) on the terminal. ':''}Wait until it says <b>approved</b> or <b>declined</b>.</p>
               ${q?`<button class="btn alt bigbtn" id="pQueue">📋 Busy? Pay on EFTPOS next<small style="display:block;font-weight:400">Puts this sale in the queue for whoever is on the terminal, and frees the till</small></button>`:''}</div>
             <div class="pfoot"><div class="paybig"><button class="btn danger" id="pCancel">Declined / cancel</button><button class="btn" id="pOk">✓ Approved</button></div></div>`;
-          m.querySelector('#pOk').onclick=()=>go('confirm');
+          m.querySelector('#pOk').onclick=finish;
           const pq=m.querySelector('#pQueue'); if(pq) pq.onclick=()=>{ queueSale(pc); payRedraw=null; close(); setSheet(false); render(); toast('📋 In the EFTPOS queue · '+c2(pc.total)); };
         } else {
           m.innerHTML=`${head}<div class="pbody">${corrNote}<label class="note">How was it paid? (e.g. bank transfer, voucher)</label><input class="txt" id="pN" value="${esc(note)}"></div>
             <div class="pfoot"><div class="paybig"><button class="btn danger" id="pCancel">Cancel sale</button><button class="btn" id="pOk">Paid</button></div></div>`;
-          m.querySelector('#pOk').onclick=()=>{ note=m.querySelector('#pN').value.trim(); if(!note){ toast('Say how it was paid'); return; } go('confirm'); };
+          m.querySelector('#pOk').onclick=()=>{ note=m.querySelector('#pN').value.trim(); if(!note){ toast('Say how it was paid'); return; } finish(); };
         }
         m.querySelector('#pCancel').onclick=()=>go('abandon');
-        return;
-      }
-      if(step==='confirm'){
-        const q=method==='cash'?`<b>${c2(tendered)}</b> cash received${tendered>pc.total?` and <b>${c2(tendered-pc.total)}</b> change given`:''}?`:cardLike(method)?`Has ${method==='afterpay'?'Afterpay':'the EFTPOS terminal'} <b>approved</b> ${c2(was?Math.max(0,diff):pc.total)}?`:`Paid <b>${c2(pc.total)}</b> by ${esc(note)}?`;
-        m.innerHTML=`<h2>Confirm the payment</h2><div class="pbody"><p style="font-size:26px;text-align:center;margin:40px 0 10px">${q}</p><p class="note" style="text-align:center">Only say yes once the money is really in.</p></div>
-          <div class="pfoot"><div class="paybig"><button class="btn alt" id="cNo">No, go back</button><button class="btn" id="cYes">Yes, approved</button></div></div>`;
-        m.querySelector('#cNo').onclick=()=>close.onBack();
-        m.querySelector('#cYes').onclick=()=>{ const sale=recordSale(method,pc,method==='cash'?{tendered,change:tendered-pc.total}:method==='other'?{note}:{}); payRedraw=null; close(); setSheet(false); showApproved(sale); };
         return;
       }
       if(step==='abandon'){

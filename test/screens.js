@@ -18,8 +18,8 @@ const IPAD_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605
   const signIn = (p, email) => p.evaluate(e => SYNC.testSignIn(e), email);
   const text = p => p.evaluate(() => document.body.innerText);
   // the payment flow: Check the order → take payment → confirm a second time → green "Payment approved"
-  const payEft = async p => { await p.click('[data-pay="eftpos"]'); await p.click('#rGo'); await p.click('#pOk'); await p.click('#cYes'); await p.click('#apOk'); await p.waitForTimeout(100); };
-  const payExact = async p => { await p.click('[data-pay="cash"]'); await p.click('#rGo'); await p.click('[data-v="exact"]'); await p.click('#pOk'); await p.click('#cYes'); await p.click('#apOk'); await p.waitForTimeout(100); };
+  const payEft = async p => { await p.click('[data-pay="eftpos"]'); await p.click('#rGo'); await p.click('#pOk'); await p.click('#apOk'); await p.waitForTimeout(100); };
+  const payExact = async p => { await p.click('[data-pay="cash"]'); await p.click('#rGo'); await p.click('[data-v="exact"]'); await p.click('#pOk'); await p.click('#apOk'); await p.waitForTimeout(100); };
   const pin = async (p, code) => { for (const k of code) await p.click(`[data-k="${k}"]`); };
   const bk = async (p) => { if (await p.$('#allTools')) { await p.click('#allTools'); await p.waitForTimeout(40); } await p.click('#bk'); };
   const tool = async (p, id) => { await p.waitForSelector('[data-tool]'); await p.click(`[data-tool="${id}"]`); await p.waitForTimeout(60); };
@@ -143,9 +143,8 @@ const IPAD_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605
   await page.click('#rGo'); await page.click('[data-v="2000"]'); await page.click('[data-v="5000"]');
   ok(/Change\s*\$20\.00/.test(await page.textContent('.change')), 'cash: handed $70, change $20.00 shown');
   await page.screenshot({ path: path.join(shots, '13-ipad-cash.png') });
-  await page.click('#pOk'); await page.waitForSelector('#cYes');
-  ok(/\$70\.00 cash received and \$20\.00 change given\?/.test(await text(page)) && await page.evaluate(() => S.sales.length === 0), 'second confirmation asked before anything is saved');
-  await page.click('#cNo'); ok(!!(await page.$('[data-v="exact"]')), 'No, go back returns to the payment screen'); await page.click('#pOk'); await page.click('#cYes'); await page.waitForSelector('.approved');
+  ok(await page.evaluate(() => S.sales.length === 0), 'nothing is saved until Cash received is tapped');
+  await page.click('#pOk'); await page.waitForSelector('.approved');
   ok(/Payment approved/.test(await text(page)) && /Give change: \$20\.00/.test(await text(page)) && /Includes \$6\.52 GST/.test(await text(page)), 'green "Payment approved" screen, with the change to give and the GST');
   await page.screenshot({ path: path.join(shots, '13b-ipad-payment-approved.png') });
   await page.click('#apMail'); await page.fill('#rE', 'customer@example'); await page.click('#rS'); await page.waitForTimeout(80);
@@ -162,7 +161,7 @@ const IPAD_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605
   await page.click('#tUndo'); await page.waitForTimeout(100);
   ok(await page.evaluate(() => S.sales.length === 0) && (await page.textContent('#cTotal')) === '$50.00', 'undo removes the sale and puts the items back');
   await page.click('[data-pay="eftpos"]'); await page.click('#rGo'); await page.click('#pCancel'); await page.waitForSelector('#aYes');
-  ok(/Cancel this sale\?/.test(await text(page)), 'declined: asks "Are you sure?"'); await page.click('#aNo'); await page.click('#pOk'); await page.click('#cNo'); await page.click('#pCancel'); await page.click('#aYes'); await page.waitForTimeout(100);
+  ok(/Cancel this sale\?/.test(await text(page)), 'declined: asks "Are you sure?"'); await page.click('#aNo'); await page.click('#pCancel'); await page.click('#aYes'); await page.waitForTimeout(100);
   ok((await page.textContent('#cTotal')) === '$0.00' && await page.evaluate(() => S.sales.length === 0 && !document.querySelector('.modal')), 'declined and confirmed: the sale is cleared and the till is back');
   await tap('Test Balm'); await tap('Test Oil'); await tap('Test Tea');
   await payEft(page);
@@ -192,7 +191,7 @@ const IPAD_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605
   await page.locator('[data-corr]').first().click(); await pin(page, '2580'); await page.waitForTimeout(150);
   ok(/Correcting the \$12\.00 sale/.test(await text(page)) && (await page.textContent('#cTotal')) === '$12.00', 'correct a sale: it comes back onto the till');
   await tap('Test Tea'); ok((await page.textContent('#cTotal')) === '$27.00', 'correction: an item added');
-  await page.click('[data-pay="eftpos"]'); ok(/owes \$15\.00 more/.test(await text(page)), 'correction: the difference to collect is shown'); await page.click('#rGo'); await page.click('#pOk'); await page.click('#cYes'); await page.click('#apOk'); await page.waitForTimeout(150);
+  await page.click('[data-pay="eftpos"]'); ok(/owes \$15\.00 more/.test(await text(page)), 'correction: the difference to collect is shown'); await page.click('#rGo'); await page.click('#pOk'); await page.click('#apOk'); await page.waitForTimeout(150);
   ok(await page.evaluate(() => { const o = S.sales.find(s => s.total === 1200); const n = S.sales.find(s => s.total === 2700); return o.voided && o.voidReason === 'corrected' && o.replacedBy === n.id && n.replaces === o.id && n.correctedBy === 'admin@example.com'; }), 'correction saved: old sale voided as corrected and linked to the new one');
   await page.screenshot({ path: path.join(shots, '18-ipad-till-bold-colours.png') });
 
@@ -427,7 +426,7 @@ const IPAD_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605
   await page.click('[data-fix="asked"]'); await page.waitForTimeout(40); await page.click('#drOk'); await page.waitForTimeout(100);
   await page.click('[data-pay="eftpos"]'); await page.click('#rGo'); await page.waitForSelector('#pOk');
   ok(!(await page.$('#lcY')), 'given anyway by the approver: payment isn\'t stopped a second time');
-  await page.click('#pOk'); await page.click('#cYes'); await page.click('#apOk'); await page.waitForTimeout(100);
+  await page.click('#pOk'); await page.click('#apOk'); await page.waitForTimeout(100);
   ok(await page.evaluate(() => { const s = S.sales[S.sales.length - 1]; return s.total === 300 && s.belowCost && s.belowCost.approvedBy === 'admin@example.com'; }), 'the sale records that it went below cost, and who approved it');
   // a discount on one item only, and a free one given away
   await page.locator('.ptile', { hasText: 'Test Oil' }).click(); await page.locator('.ptile', { hasText: 'Test Oil' }).click(); await page.click('#cDisc');
@@ -633,7 +632,7 @@ const IPAD_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605
   await page.click('#qC');
   await page.locator('.ptile[data-add]').first().click(); await page.click('[data-pay="afterpay"]'); await page.click('#rGo'); await page.waitForSelector('#pOk');
   ok(/Afterpay/.test(await text(page)) && !(await page.$('#pQueue')), 'Afterpay: its own step (no queue)');
-  await page.click('#pOk'); await page.click('#cYes'); await page.click('#apOk'); await page.waitForTimeout(100);
+  await page.click('#pOk'); await page.click('#apOk'); await page.waitForTimeout(100);
   ok(await page.evaluate(() => S.sales[S.sales.length - 1].method === 'afterpay' && dayTotals(openDay()).afterpay > 0), 'an Afterpay sale is recorded and totalled separately');
   // refund one item: money back from today's takings, stock back
   const refStock = await page.evaluate(() => { const s = S.sales[S.sales.length - 1]; const st = stockOf(s.lines[0].pid); window.refSale = s; refundSale(s); return st ? st.total : null; });
